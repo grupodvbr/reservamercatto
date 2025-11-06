@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Painel de Reservas • Mercatto Delícia</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    :root{
+      --bg:#f3f5f9; --card:#ffffff; --text:#0f172a; --muted:#64748b; --line:#e5e7eb;
+      --brand:#2563eb; --brand-2:#1e40af; --radius:16px;
+      --shadow:0 12px 30px rgba(2,6,23,.06);
+    }
+    @media (prefers-color-scheme: dark){
+      :root{
+        --bg:#0b0e14; --card:#0f131b; --text:#e5e7eb; --muted:#9ca3af; --line:#1f2937;
+        --shadow:0 12px 30px rgba(0,0,0,.35);
+      }
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      background:var(--bg); color:var(--text);
+      display:flex; align-items:center; justify-content:center; min-height:100vh; padding:1rem;
+    }
+    .card{
+      background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow);
+      max-width:520px; width:100%; overflow:hidden;
+    }
+    .card-head{padding:16px 18px; border-bottom:1px dashed var(--line); background:rgba(255,255,255,.6); backdrop-filter:blur(6px)}
+    .card-head h2{margin:0;font-size:1.1rem}
+    .section{padding:18px}
+    label{font-weight:600;font-size:.94rem;display:block;margin-top:10px}
+    input,select,textarea,button{
+      width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);
+      background:transparent;color:inherit;font-size:1rem;outline:none;transition:.15s;
+    }
+    input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+    textarea{min-height:90px;resize:vertical}
+    .hint{font-size:.82rem;color:var(--muted)}
+    .btn{border:0;cursor:pointer;font-weight:700}
+    .btn-primary{background:linear-gradient(90deg,var(--brand),var(--brand-2));color:#fff}
+    footer{padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .spinner{display:none;margin-top:10px;color:var(--muted)}
+    .spinner.show{display:block}
+    .toast{position:fixed;inset:auto 16px 16px auto;background:#111827;color:#fff;padding:12px 14px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:none;z-index:50}
+    .toast.show{display:block}
+    .hidden-field{display:none !important;visibility:hidden !important;height:0 !important;overflow:hidden !important;}
+  </style>
+</head>
+<body>
+  <form id="reservaForm" class="card" novalidate>
+    <div class="card-head"><h2>Reserva • Mercatto Delícia</h2></div>
+    <input type="hidden" name="acao" value="cadastrar">
+    <input type="hidden" name="status" value="Pendente">
+
+    <div class="section">
+      <h3>👤 Dados do Cliente</h3>
+      <label>Nome Completo *</label>
+      <input name="nome" required>
+      <label>E-mail *</label>
+      <input name="email" type="email" required>
+      <label>Telefone (WhatsApp) *</label>
+      <input name="telefone" type="tel" inputmode="numeric" placeholder="(99) 99999-9999" required>
+      <label>Quantidade de Pessoas *</label>
+      <input name="pessoas" type="number" min="1" required>
+    </div>
+
+    <div class="section">
+      <h3>🪑 Detalhes da Reserva</h3>
+      <label>Local de preferência *</label>
+      <input name="mesa" type="text" placeholder="Digite o local da reserva" required>
+
+      <label>Comanda individual?</label>
+      <select name="cardapio">
+        <option value="">Selecione</option>
+        <option>Sim</option>
+        <option>Não</option>
+      </select>
+
+      <label>Data e Hora da Reserva *</label>
+      <input type="datetime-local" name="datahora" id="datahora" required>
+      <div class="hint">Não é permitido escolher data passada.</div>
+    </div>
+
+    <!-- Mantidos mas ocultos -->
+    <div class="section hidden-field">
+      <input name="valorEstimado" type="text" inputmode="decimal" value="0">
+      <input name="pagamentoAntecipado" type="text" inputmode="decimal" value="0">
+      <select name="banco">
+        <option value=""></option>
+      </select>
+      <input id="arquivo" type="file" accept=".pdf,.jpg,.jpeg,.png" />
+      <input type="hidden" name="nomeArquivo" value="">
+    </div>
+
+    <div class="section">
+      <h3>📝 Considerações</h3>
+      <label>Fale-nos sobre seu evento e se terá decoração.</label>
+      <textarea name="observacoes" rows="3" placeholder="Preferências, restrições, aniversariante, etc."></textarea>
+    </div>
+
+    <footer>
+      <div class="spinner" id="spinner">⬤ Enviando...</div>
+      <button type="submit" class="btn btn-primary" style="width:100%">Salvar Reserva</button>
+    </footer>
+  </form>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const endpoint = "https://script.google.com/macros/s/AKfycbwE-0oOl4wGHz7gFXHIgYHNihCTW4-uzUjGv_iLvPSWX1sma8pi9eJIwx1K4grFOILj/exec";
+    const form = document.querySelector('#reservaForm');
+    const spinner = document.querySelector('#spinner');
+    const toast = (msg, ms=3000)=>{
+      const el=document.getElementById('toast');
+      el.textContent=msg;
+      el.classList.add('show');
+      setTimeout(()=>el.classList.remove('show'),ms);
+    };
+    const nowLocalMin = ()=>{
+      const d=new Date();
+      d.setMinutes(d.getMinutes()-d.getTimezoneOffset());
+      return d.toISOString().slice(0,16);
+    };
+    document.getElementById('datahora').min = nowLocalMin();
+
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!form.checkValidity()){toast('Preencha os campos obrigatórios.');return;}
+      const fd=new FormData(form);
+      const payload=Object.fromEntries(fd.entries());
+      payload.valorEstimado="0";
+      payload.pagamentoAntecipado="0";
+      payload.banco="";
+      payload.nomeArquivo="";
+      spinner.classList.add('show');
+      try{
+        const res=await fetch(endpoint,{method:'POST',body:new URLSearchParams(payload)});
+        const txt=await res.text();
+        if(res.ok){
+          toast('✅ Reserva registrada!');
+          form.reset();
+        } else toast('⚠️ Erro ao salvar: '+txt);
+      }catch(err){
+        toast('❌ Falha de comunicação: '+err.message);
+      }
+      spinner.classList.remove('show');
+    });
+  </script>
+</body>
+</html>
